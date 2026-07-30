@@ -1,18 +1,37 @@
 import watchesData from '../watches.json';
 
 function extractImageUrl(text = '') {
-  const match = text.match(/!\[.*?\]\((.*?)\)/);
-  return match ? match[1] : null;
+  if (typeof text !== 'string') return null;
+  // Match Markdown images ![alt](url) or raw URLs ending in image extensions
+  const mdMatch = text.match(/!\[.*?\]\((.*?)\)/);
+  if (mdMatch) return mdMatch[1];
+  
+  const urlMatch = text.match(/(https?:\/\/[^\s]+?\.(?:png|jpg|jpeg|gif|webp))/i);
+  return urlMatch ? urlMatch[1] : null;
 }
 
 export default function Home() {
-  const rawCards = Array.isArray(watchesData) 
-    ? watchesData 
-    : Object.values(watchesData.cards || watchesData);
+  // Normalize JSON into an array of objects
+  let rawCards = [];
+  
+  if (Array.isArray(watchesData)) {
+    rawCards = watchesData;
+  } else if (watchesData && typeof watchesData === 'object') {
+    if (Array.isArray(watchesData.cards)) {
+      rawCards = watchesData.cards;
+    } else if (watchesData.cards && typeof watchesData.cards === 'object') {
+      rawCards = Object.values(watchesData.cards);
+    } else {
+      rawCards = Object.values(watchesData);
+    }
+  }
 
-  const watches = rawCards.filter(
-    (card) => card.name?.toLowerCase() !== 'collection' && card.title?.toLowerCase() !== 'collection'
-  );
+  // Filter out meta/collection cards
+  const watches = rawCards.filter((card) => {
+    if (!card || typeof card !== 'object') return false;
+    const title = (card.name || card.title || card.name_plain || '').toLowerCase();
+    return title !== 'collection' && title !== 'watch collection';
+  });
 
   return (
     <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1rem', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
@@ -31,15 +50,20 @@ export default function Home() {
         gap: '1.5rem'
       }}>
         {watches.map((watch, index) => {
-          const title = watch.name || watch.title || 'Untitled Watch';
-          const content = watch.markup || watch.content || watch.description || '';
+          // Check all possible title fields used by Supernotes JSON exports
+          const title = watch.name || watch.title || watch.name_plain || watch.caption || `Watch #${index + 1}`;
           
-          const imageUrl = extractImageUrl(content);
-          const cleanDescription = content.replace(/!\[.*?\]\((.*?)\)/g, '').trim();
+          // Check all possible content/body fields
+          const content = watch.markup || watch.content || watch.description || watch.body || watch.html || '';
+          
+          const imageUrl = extractImageUrl(content) || watch.image || watch.cover;
+          const cleanDescription = typeof content === 'string' 
+            ? content.replace(/!\[.*?\]\((.*?)\)/g, '').trim() 
+            : '';
 
           return (
             <div 
-              key={watch.id || index} 
+              key={watch.id || watch.pk || index} 
               style={{
                 border: '1px solid #e2e8f0',
                 borderRadius: '16px',
